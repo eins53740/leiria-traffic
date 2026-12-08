@@ -1,20 +1,22 @@
-# Registers \BD\LeiriaTraffic\WebUI: serves the web UI on the LAN (port 8765) from logon on.
+# Registers \BD\LeiriaTraffic\WebUI: runs the web UI on 127.0.0.1:8764 from logon on; Caddy publishes it on
+# the LAN as https://vmhost1.secil.pt:8765 (wildcard.secil.pt certificate), so the firewall opens 8765.
 # Stop it by hand with:  Stop-ScheduledTask -TaskPath '\BD\LeiriaTraffic\' -TaskName WebUI
 # The task needs no elevation; the firewall rule does, so run it once elevated as well.
 # Idempotent: re-running replaces both.
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-$port = 8765
+$port = 8765      # what the LAN sees: Caddy, HTTPS (C:\Users\bsdias\.openclaw\caddy\Caddyfile)
+$appPort = 8764   # the app itself, bound to 127.0.0.1 behind Caddy
 
 $action = New-ScheduledTaskAction -Execute "$repo\.venv\Scripts\pythonw.exe" `
-    -Argument "-m leiria_traffic.cli serve --host 0.0.0.0 --port $port" -WorkingDirectory $repo
+    -Argument "-m leiria_traffic.cli serve --host 127.0.0.1 --port $appPort" -WorkingDirectory $repo
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:COMPUTERNAME\bsdias"
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew `
     -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\bsdias" -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskPath '\BD\LeiriaTraffic\' -TaskName WebUI -Action $action -Trigger $trigger `
     -Settings $settings -Principal $principal -Force `
-    -Description "leiria-traffic web UI on http://$($env:COMPUTERNAME.ToLower()):$port (LAN, access key in .env). Stop manually." | Out-Null
+    -Description "leiria-traffic web UI on https://vmhost1.secil.pt:$port via Caddy (LAN, access key in .env; app on 127.0.0.1:$appPort). Stop manually." | Out-Null
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
