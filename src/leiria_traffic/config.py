@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,11 +13,19 @@ ROOT = Path(__file__).resolve().parents[2]
 def _load_dotenv(path: Path) -> None:
     if not path.exists():
         return
+    env = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+            env[k.strip()] = v.strip().strip('"').strip("'")
+    if any(v == "${" + k + "}" for k, v in env.items()):  # the values live in Bitwarden
+        sys.path += ["C:/Github/.scripts", "D:/Github/.scripts"]  # laptop, VMHOST1
+        from env_secrets import load
+
+        env = load(path)
+    for k, v in env.items():
+        os.environ.setdefault(k, v)
 
 
 @dataclass(frozen=True)
